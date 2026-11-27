@@ -74,7 +74,7 @@ async fn main() {
 /// Compile an `index.site` file by initializing a `Lexer`, `Parser`, and `Compiler`.
 ///
 /// - `filename`: the filename of the file to compile
-/// - `config_file`: the filename of the TOML configuration file
+/// - `config`: the build configuration
 /// - `dev_mode`: if development mode should be enabled on the compiler
 ///
 /// This function will additionally write encountered errors to standard output.
