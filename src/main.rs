@@ -11,6 +11,7 @@ use axum::{
 };
 use clap::{Command, arg, command, value_parser};
 use notify::{RecursiveMode, Watcher};
+use question::{Answer, Question};
 use tokio::sync::broadcast;
 use tower_http::services::ServeDir;
 
@@ -42,14 +43,27 @@ async fn main() {
     };
 
     let matches = command!()
-        .subcommand(Command::new("build").about("compile and build a site"))
+        .subcommand(
+            Command::new("build").about("compile and build a site").arg(
+                arg!(
+                    -r --release <PATH> "build a production ready site in the specified path"
+                )
+                .value_parser(value_parser!(PathBuf)),
+            ),
+        )
         .subcommand(Command::new("dev").about("start a live reloading web server"))
         .get_matches();
 
-    if let Some(_) = matches.subcommand_matches("build")
-        && let Err(e) = build(&filename, &config, false)
-    {
-        println!("{e}");
+    if let Some(m) = matches.subcommand_matches("build") {
+        if let Err(e) = build(&filename, &config, false) {
+            println!("{e}");
+        }
+
+        if let Some(release_path) = m.get_one::<PathBuf>("release")
+            && let Err(e) = copy_build_to_release(&config, &release_path)
+        {
+            println!("{e}");
+        }
     } else if let Some(_) = matches.subcommand_matches("dev")
         && let Err(e) = dev(&filename, &config_file, &config).await
     {
@@ -96,6 +110,53 @@ fn build(filename: &PathBuf, config: &BuildConfig, dev_mode: bool) -> Result<(),
 
     let mut compiler = Compiler::new(&config, dev_mode);
     compiler.build(commands)?;
+
+    Ok(())
+}
+
+/// Copy the files from the `<output>/build/` directory into the specified release path.
+///
+/// - `config`: the build configuration
+/// - `release_path`: the release directory to purge and copy the built site into
+fn copy_build_to_release(config: &BuildConfig, release_path: &PathBuf) -> Result<(), Error> {
+    if release_path.exists() {
+        match Question::new("the specified release path already exists, erase it? [Y/n]:").confirm()
+        {
+            Answer::YES => {
+                fs::remove_dir_all(release_path)?;
+            }
+            _ => {
+                println!("aborting...");
+                return Ok(());
+            }
+        }
+    }
+
+    fs::create_dir_all(release_path)?;
+
+    let build = config.output.join("build");
+
+    // Source - https://stackoverflow.com/a/65192210
+    // Posted by Simon Buchan, modified by community. See post 'Timeline' for change history
+    // Retrieved 2026-11-27, License - CC BY-SA 4.0
+    use std::path::Path;
+    use std::{fs, io};
+
+    fn copy_dir_all(src: impl AsRef<Path>, dst: impl AsRef<Path>) -> io::Result<()> {
+        fs::create_dir_all(&dst)?;
+        for entry in fs::read_dir(src)? {
+            let entry = entry?;
+            let ty = entry.file_type()?;
+            if ty.is_dir() {
+                copy_dir_all(entry.path(), dst.as_ref().join(entry.file_name()))?;
+            } else {
+                fs::copy(entry.path(), dst.as_ref().join(entry.file_name()))?;
+            }
+        }
+        Ok(())
+    }
+
+    copy_dir_all(build, release_path)?;
 
     Ok(())
 }
