@@ -3,7 +3,7 @@
 Create a clone of the GitHub repository:
 
 ```sh
-git clone https://Hydle-Research-Group/insite.git
+git clone https://github.com/Hydle-Research-Group/insite.git
 ```
 
 And `cd` into it.
@@ -16,6 +16,12 @@ To build a site, use:
 
 ```sh
 cargo run -- build
+```
+
+To build a site into a specified path, use:
+
+```sh
+cargo run -- build --release <PATH>
 ```
 
 To develop a site and start a webserver, use:
